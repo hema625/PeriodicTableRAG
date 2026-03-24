@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Periodic Table of RAG</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0f1117;--surface:#1a1c25;--surface2:#242730;--text:#e4e4e7;
+    --text-muted:#9ca3af;--border:#2e3039;--radius:8px;
+    --cat-ingestion:#3b82f6;--cat-chunking:#14b8a6;--cat-embedding:#8b5cf6;
+    --cat-vectorstore:#ef4444;--cat-retrieval:#f97316;--cat-reranking:#d946ef;
+    --cat-llm:#22c55e;--cat-orchestration:#eab308;--cat-evaluation:#06b6d4;
+    --cat-advanced:#e11d48;--cat-prompt:#84cc16;--cat-guardrails:#7c3aed;
+  }
+  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+  /* HEADER */
+  .header{text-align:center;padding:40px 20px 20px}
+  .header h1{font-size:clamp(1.8rem,4vw,3rem);font-weight:800;
+    background:linear-gradient(135deg,#3b82f6,#8b5cf6,#d946ef,#f97316);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+    letter-spacing:-0.5px}
+  .header p{color:var(--text-muted);font-size:1.05rem;margin-top:8px;max-width:700px;margin-inline:auto}
+
+  /* LEGEND / FILTERS */
+  .filters{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:20px;max-width:1400px;margin:0 auto}
+  .filter-btn{
+    display:inline-flex;align-items:center;gap:6px;padding:6px 14px;
+    border:2px solid transparent;border-radius:20px;cursor:pointer;
+    font-size:0.82rem;font-weight:600;color:#fff;transition:all .2s;
+    background:rgba(255,255,255,0.08);user-select:none}
+  .filter-btn .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+  .filter-btn:hover{background:rgba(255,255,255,0.15)}
+  .filter-btn.active{border-color:currentColor;background:rgba(255,255,255,0.12)}
+  .filter-btn.active .label{opacity:1}
+  .reset-btn{
+    padding:6px 16px;border-radius:20px;cursor:pointer;font-size:0.82rem;
+    font-weight:600;color:var(--text-muted);background:var(--surface2);border:1px solid var(--border);
+    transition:all .2s}
+  .reset-btn:hover{color:#fff;border-color:#fff}
+
+  /* GRID */
+  .table-container{max-width:1400px;margin:0 auto;padding:10px 20px 40px}
+  .periodic-grid{display:flex;flex-direction:column;gap:4px}
+
+  /* TABLE ROW — two groups side by side */
+  .table-row{display:flex;align-items:flex-end;gap:4px;padding:4px 0}
+  .row-group{display:flex;gap:5px}
+  .row-gap{flex:1;min-width:20px}
+
+  /* ROW HEADER (spans full width, contains two category labels) */
+  .row-header{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:14px 4px 4px;border-bottom:1px solid var(--border);margin-top:10px}
+  .row-header .cat-label{
+    font-size:0.72rem;font-weight:700;text-transform:uppercase;
+    letter-spacing:1.5px;color:var(--text-muted);display:flex;align-items:center;gap:8px}
+  .row-header .cat-label .dot{width:8px;height:8px;border-radius:50%}
+
+  /* ELEMENT CARD */
+  .element{
+    position:relative;border-radius:var(--radius);padding:8px 6px 6px;
+    cursor:pointer;transition:all .25s ease;border:1.5px solid var(--border);
+    background:var(--surface);display:flex;flex-direction:column;align-items:center;
+    width:88px;min-height:82px;flex-shrink:0}
+  .element:hover{transform:translateY(-3px) scale(1.05);z-index:10;
+    box-shadow:0 8px 25px rgba(0,0,0,0.5)}
+  .element.dimmed{opacity:0.12;pointer-events:none;transform:scale(0.95)}
+  .element .num{position:absolute;top:4px;left:6px;font-size:0.6rem;color:var(--text-muted);font-weight:600}
+  .element .symbol{font-size:1.45rem;font-weight:800;line-height:1.1;margin-top:6px}
+  .element .name{font-size:0.55rem;text-align:center;color:var(--text-muted);margin-top:auto;
+    line-height:1.2;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .element .cat-bar{position:absolute;top:0;left:0;right:0;height:3px;border-radius:var(--radius) var(--radius) 0 0}
+
+  /* MODAL */
+  .modal-overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);
+    z-index:1000;display:flex;align-items:center;justify-content:center;
+    opacity:0;visibility:hidden;transition:all .25s}
+  .modal-overlay.show{opacity:1;visibility:visible}
+  .modal{
+    background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    width:90%;max-width:520px;padding:0;overflow:hidden;
+    transform:translateY(20px) scale(0.95);transition:transform .3s ease}
+  .modal-overlay.show .modal{transform:translateY(0) scale(1)}
+  .modal-header{padding:24px 24px 16px;position:relative}
+  .modal-header .cat-badge{
+    display:inline-flex;align-items:center;gap:6px;padding:4px 12px;
+    border-radius:12px;font-size:0.75rem;font-weight:600;margin-bottom:12px}
+  .modal-header .cat-badge .dot{width:8px;height:8px;border-radius:50%}
+  .modal-header .symbol-large{font-size:3.5rem;font-weight:900;line-height:1}
+  .modal-header .name-large{font-size:1.3rem;font-weight:700;margin-top:4px}
+  .modal-header .number{color:var(--text-muted);font-size:0.85rem;position:absolute;top:24px;right:24px}
+  .modal-close{
+    position:absolute;top:16px;right:16px;width:32px;height:32px;
+    border-radius:50%;border:none;background:var(--surface2);color:var(--text);
+    font-size:1.2rem;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:background .2s}
+  .modal-close:hover{background:var(--border)}
+  .modal-body{padding:0 24px 24px}
+  .modal-body .desc{color:var(--text-muted);font-size:0.95rem;line-height:1.6;margin-bottom:16px}
+  .modal-body .section-title{font-size:0.75rem;font-weight:700;text-transform:uppercase;
+    letter-spacing:1px;color:var(--text-muted);margin-bottom:8px}
+  .modal-body .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+  .modal-body .tag{
+    padding:4px 10px;border-radius:6px;font-size:0.78rem;font-weight:500;
+    background:var(--surface2);color:var(--text)}
+
+  /* FOOTER */
+  .footer{text-align:center;padding:30px;color:var(--text-muted);font-size:0.8rem}
+
+  /* RESPONSIVE */
+  @media(max-width:900px){
+    .table-row{flex-wrap:wrap}
+    .row-gap{min-width:0;flex-basis:100%}
+    .row-group{flex-wrap:wrap}
+    .element{width:76px;min-height:72px}
+    .row-header{flex-direction:column;align-items:flex-start;gap:4px}
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>The Periodic Table of RAG</h1>
+  <p>A comprehensive visual guide to Retrieval-Augmented Generation — every technique, tool, and pattern in one view.</p>
+</div>
+
+<div class="filters" id="filters"></div>
+
+<div class="table-container">
+  <div class="periodic-grid" id="grid"></div>
+</div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" id="modal">
+    <button class="modal-close" id="modalClose">&times;</button>
+    <div class="modal-header" id="modalHeader"></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="footer">
+  Periodic Table of RAG &mdash; An interactive guide to Retrieval-Augmented Generation
+</div>
+
+<script>
+const CATEGORIES = [
+  { id:'ingestion',    name:'Data Ingestion',     color:'#3b82f6' },
+  { id:'chunking',     name:'Chunking',           color:'#14b8a6' },
+  { id:'embedding',    name:'Embedding Models',   color:'#8b5cf6' },
+  { id:'vectorstore',  name:'Vector Stores',      color:'#ef4444' },
+  { id:'retrieval',    name:'Retrieval',           color:'#f97316' },
+  { id:'reranking',    name:'Reranking',           color:'#d946ef' },
+  { id:'llm',          name:'Generation / LLMs',   color:'#22c55e' },
+  { id:'orchestration',name:'Orchestration',       color:'#eab308' },
+  { id:'evaluation',   name:'Evaluation',          color:'#06b6d4' },
+  { id:'advanced',     name:'Advanced Patterns',   color:'#e11d48' },
+  { id:'prompt',       name:'Prompt Engineering',  color:'#84cc16' },
+  { id:'guardrails',   name:'Guardrails & Safety', color:'#7c3aed' },
+];
+
+const ELEMENTS = [
+  // === Data Ingestion (row 1) ===
+  { n:1,  sym:'Pd', name:'PDF Parser',         cat:'ingestion',
+    desc:'Extracts text, tables, and metadata from PDF documents for downstream processing.',
+    tags:['PyMuPDF','pdfplumber','Unstructured'] },
+  { n:2,  sym:'Ws', name:'Web Scraper',        cat:'ingestion',
+    desc:'Crawls and extracts content from web pages, converting HTML to clean text.',
+    tags:['BeautifulSoup','Scrapy','Playwright'] },
+  { n:3,  sym:'Al', name:'API Loader',         cat:'ingestion',
+    desc:'Fetches data from REST/GraphQL APIs and converts responses into documents.',
+    tags:['REST','GraphQL','Webhooks'] },
+  { n:4,  sym:'Oc', name:'OCR Engine',         cat:'ingestion',
+    desc:'Optical Character Recognition to extract text from images and scanned documents.',
+    tags:['Tesseract','Azure OCR','Google Vision'] },
+  { n:5,  sym:'Cv', name:'CSV/Excel',          cat:'ingestion',
+    desc:'Parses structured tabular data from CSV, TSV, and Excel files into documents.',
+    tags:['pandas','openpyxl','Tabular'] },
+  { n:6,  sym:'Dc', name:'DB Connector',       cat:'ingestion',
+    desc:'Connects to SQL/NoSQL databases and loads records as documents.',
+    tags:['PostgreSQL','MongoDB','SQLAlchemy'] },
+  { n:7,  sym:'S3', name:'Cloud Storage',      cat:'ingestion',
+    desc:'Loads files from cloud object storage like S3, GCS, or Azure Blob.',
+    tags:['AWS S3','GCS','Azure Blob'] },
+
+  // === Chunking (row 2) ===
+  { n:8,  sym:'Fs', name:'Fixed Size',         cat:'chunking',
+    desc:'Splits text into fixed-length chunks with configurable overlap.',
+    tags:['Simple','Character-based','Overlap'] },
+  { n:9,  sym:'Rc', name:'Recursive',          cat:'chunking',
+    desc:'Recursively splits text using a hierarchy of separators (paragraphs, sentences, words).',
+    tags:['LangChain','Hierarchical','Adaptive'] },
+  { n:10, sym:'Sm', name:'Semantic',           cat:'chunking',
+    desc:'Groups text by semantic similarity using embeddings to find natural breakpoints.',
+    tags:['Embedding-based','Coherent','Smart'] },
+  { n:11, sym:'Sn', name:'Sentence',           cat:'chunking',
+    desc:'Splits text at sentence boundaries using NLP sentence detection.',
+    tags:['NLTK','spaCy','Sentence-level'] },
+  { n:12, sym:'Tk', name:'Token-based',        cat:'chunking',
+    desc:'Splits text based on token count to fit model context windows.',
+    tags:['tiktoken','BPE','Model-aware'] },
+  { n:13, sym:'Dc', name:'Document',           cat:'chunking',
+    desc:'Treats each document as a single chunk — useful for short documents.',
+    tags:['Whole-doc','No-split','Simple'] },
+  { n:14, sym:'Mk', name:'Markdown',           cat:'chunking',
+    desc:'Splits text by Markdown headers and structure-aware boundaries.',
+    tags:['Header-based','Structured','Hierarchical'] },
+
+  // === Embedding Models (row 3) ===
+  { n:15, sym:'Oe', name:'OpenAI Embed',       cat:'embedding',
+    desc:'OpenAI text-embedding models (ada, text-embedding-3) for dense vector representations.',
+    tags:['text-embedding-3','API','Commercial'] },
+  { n:16, sym:'Ce', name:'Cohere Embed',       cat:'embedding',
+    desc:'Cohere Embed v3 models with input type awareness for search vs classification.',
+    tags:['embed-v3','Multilingual','Search'] },
+  { n:17, sym:'Sb', name:'SBERT',              cat:'embedding',
+    desc:'Sentence-BERT family of models fine-tuned for semantic similarity.',
+    tags:['Sentence-Transformers','Open-source','HuggingFace'] },
+  { n:18, sym:'Bg', name:'BGE',                cat:'embedding',
+    desc:'BAAI General Embedding models, top performers on MTEB benchmarks.',
+    tags:['BAAI','MTEB','Open-source'] },
+  { n:19, sym:'E5', name:'E5',                 cat:'embedding',
+    desc:'Microsoft E5 embeddings with instruction-tuned variants for flexible retrieval.',
+    tags:['Microsoft','Instruct','Versatile'] },
+  { n:20, sym:'In', name:'Instructor',         cat:'embedding',
+    desc:'Instruction-finetuned embeddings where you describe the task in the prompt.',
+    tags:['Task-aware','Customizable','HuggingFace'] },
+  { n:21, sym:'Ji', name:'Jina',               cat:'embedding',
+    desc:'Jina AI embedding models with long context support up to 8K tokens.',
+    tags:['Long-context','8K','Jina AI'] },
+
+  // === Vector Stores (row 4) ===
+  { n:22, sym:'Pc', name:'Pinecone',           cat:'vectorstore',
+    desc:'Fully managed vector database with filtering, namespaces, and serverless options.',
+    tags:['Managed','Serverless','Production'] },
+  { n:23, sym:'Wv', name:'Weaviate',           cat:'vectorstore',
+    desc:'Open-source vector database with hybrid search, GraphQL API, and modules.',
+    tags:['Open-source','Hybrid','GraphQL'] },
+  { n:24, sym:'Ch', name:'Chroma',             cat:'vectorstore',
+    desc:'Lightweight open-source embedding database, great for prototyping and development.',
+    tags:['Open-source','Simple','Python-native'] },
+  { n:25, sym:'Fa', name:'FAISS',              cat:'vectorstore',
+    desc:'Facebook AI Similarity Search — efficient library for billion-scale vector search.',
+    tags:['Meta','Billion-scale','Library'] },
+  { n:26, sym:'Qd', name:'Qdrant',             cat:'vectorstore',
+    desc:'Vector similarity engine with rich filtering, payload support, and Rust performance.',
+    tags:['Rust','Filtering','Open-source'] },
+  { n:27, sym:'Mv', name:'Milvus',             cat:'vectorstore',
+    desc:'Cloud-native vector database built for scalable similarity search.',
+    tags:['Cloud-native','Scalable','Zilliz'] },
+  { n:28, sym:'Pg', name:'pgvector',           cat:'vectorstore',
+    desc:'PostgreSQL extension for vector similarity search — use your existing database.',
+    tags:['PostgreSQL','Extension','SQL'] },
+
+  // === Retrieval (row 5) ===
+  { n:29, sym:'Si', name:'Similarity',         cat:'retrieval',
+    desc:'Cosine or dot-product similarity search against the vector index.',
+    tags:['Cosine','Dot-product','k-NN'] },
+  { n:30, sym:'Mm', name:'MMR',                cat:'retrieval',
+    desc:'Maximal Marginal Relevance balances relevance and diversity in results.',
+    tags:['Diversity','Relevance','De-duplication'] },
+  { n:31, sym:'Hy', name:'Hybrid',             cat:'retrieval',
+    desc:'Combines dense vector search with sparse keyword search (BM25) for best of both worlds.',
+    tags:['Dense+Sparse','Fusion','RRF'] },
+  { n:32, sym:'Bm', name:'BM25',               cat:'retrieval',
+    desc:'Classic sparse retrieval algorithm based on term frequency and document length.',
+    tags:['Sparse','Keyword','TF-IDF'] },
+  { n:33, sym:'Mq', name:'Multi-Query',        cat:'retrieval',
+    desc:'LLM generates multiple query variations to improve recall across different phrasings.',
+    tags:['Query expansion','LLM-powered','Recall'] },
+  { n:34, sym:'Sq', name:'Self-Query',         cat:'retrieval',
+    desc:'LLM parses the user query into a structured filter + semantic search combination.',
+    tags:['Metadata filter','Structured','Auto-filter'] },
+  { n:35, sym:'Pr', name:'Parent Doc',         cat:'retrieval',
+    desc:'Retrieves small chunks but returns their parent documents for full context.',
+    tags:['Context window','Parent-child','Full doc'] },
+
+  // === Reranking (row 6) ===
+  { n:36, sym:'Xe', name:'Cross-Encoder',      cat:'reranking',
+    desc:'Neural reranker that jointly encodes query-document pairs for precise relevance scoring.',
+    tags:['BERT','Pairwise','High accuracy'] },
+  { n:37, sym:'Cr', name:'Cohere Rerank',      cat:'reranking',
+    desc:'Cohere Rerank API for production-grade neural reranking with a single API call.',
+    tags:['API','Cohere','Commercial'] },
+  { n:38, sym:'Cb', name:'ColBERT',            cat:'reranking',
+    desc:'Late interaction model with token-level matching for efficient and accurate reranking.',
+    tags:['Late interaction','Efficient','Token-level'] },
+  { n:39, sym:'Lr', name:'LLM Rerank',         cat:'reranking',
+    desc:'Uses an LLM to score and reorder retrieval results by relevance.',
+    tags:['LLM-based','Flexible','Zero-shot'] },
+  { n:40, sym:'Fr', name:'FlashRank',          cat:'reranking',
+    desc:'Ultra-lightweight reranking library optimized for speed and low resource usage.',
+    tags:['Fast','Lightweight','CPU-friendly'] },
+
+  // === LLMs (row 7) ===
+  { n:41, sym:'G4', name:'GPT-4',              cat:'llm',
+    desc:'OpenAI flagship model with strong reasoning, instruction following, and tool use.',
+    tags:['OpenAI','Commercial','Flagship'] },
+  { n:42, sym:'Cl', name:'Claude',             cat:'llm',
+    desc:'Anthropic Claude models known for long context, safety, and nuanced reasoning.',
+    tags:['Anthropic','Long context','Safe'] },
+  { n:43, sym:'Gm', name:'Gemini',             cat:'llm',
+    desc:'Google DeepMind multimodal models with large context windows.',
+    tags:['Google','Multimodal','Large context'] },
+  { n:44, sym:'Ll', name:'Llama',              cat:'llm',
+    desc:'Meta open-weight LLM family — popular for self-hosted and fine-tuned RAG.',
+    tags:['Meta','Open-weight','Self-hosted'] },
+  { n:45, sym:'Ms', name:'Mistral',            cat:'llm',
+    desc:'Efficient open-source models with mixture-of-experts and strong performance per parameter.',
+    tags:['Open-source','MoE','Efficient'] },
+  { n:46, sym:'Cm', name:'Command-R',          cat:'llm',
+    desc:'Cohere model optimized for RAG with built-in citation generation.',
+    tags:['Cohere','RAG-native','Citations'] },
+  { n:47, sym:'Ph', name:'Phi',                cat:'llm',
+    desc:'Microsoft small language models delivering strong performance at compact size.',
+    tags:['Microsoft','Small','Efficient'] },
+
+  // === Orchestration (row 8) ===
+  { n:48, sym:'Lc', name:'LangChain',          cat:'orchestration',
+    desc:'Popular framework for building LLM applications with chains, agents, and retrieval.',
+    tags:['Python','JS','Chains'] },
+  { n:49, sym:'Li', name:'LlamaIndex',         cat:'orchestration',
+    desc:'Data framework for connecting custom data sources to LLMs with advanced indexing.',
+    tags:['Indexing','Data connectors','Python'] },
+  { n:50, sym:'Hs', name:'Haystack',           cat:'orchestration',
+    desc:'End-to-end NLP framework with modular pipelines for search and RAG.',
+    tags:['deepset','Pipelines','Modular'] },
+  { n:51, sym:'Sk', name:'Sem. Kernel',        cat:'orchestration',
+    desc:'Microsoft SDK for integrating AI models into applications with plugins and planners.',
+    tags:['Microsoft','C#','Enterprise'] },
+  { n:52, sym:'Ds', name:'DSPy',               cat:'orchestration',
+    desc:'Programming framework that compiles declarative LM programs into optimized prompts.',
+    tags:['Stanford','Compile','Optimize'] },
+  { n:53, sym:'Fw', name:'Flowise',            cat:'orchestration',
+    desc:'Low-code drag-and-drop UI for building LLM flows and RAG pipelines.',
+    tags:['Low-code','Visual','Drag-drop'] },
+
+  // === Evaluation (row 9) ===
+  { n:54, sym:'Ff', name:'Faithfulness',       cat:'evaluation',
+    desc:'Measures whether the generated answer is grounded in the retrieved context.',
+    tags:['Grounding','Hallucination','Metric'] },
+  { n:55, sym:'Rv', name:'Relevancy',          cat:'evaluation',
+    desc:'Evaluates how relevant the retrieved passages are to the original query.',
+    tags:['Retrieval quality','Precision','Metric'] },
+  { n:56, sym:'Ra', name:'RAGAS',              cat:'evaluation',
+    desc:'Framework for Retrieval Augmented Generation Assessment with automated metrics.',
+    tags:['Framework','Automated','End-to-end'] },
+  { n:57, sym:'Ct', name:'Context Recall',     cat:'evaluation',
+    desc:'Measures how much of the ground truth is captured by the retrieved context.',
+    tags:['Recall','Coverage','Metric'] },
+  { n:58, sym:'As', name:'Answer Sim.',        cat:'evaluation',
+    desc:'Semantic similarity between generated answer and reference answer.',
+    tags:['Semantic','Comparison','Metric'] },
+  { n:59, sym:'De', name:'DeepEval',           cat:'evaluation',
+    desc:'Open-source LLM evaluation framework with RAG-specific metrics and testing.',
+    tags:['Open-source','Testing','CI/CD'] },
+
+  // === Advanced Patterns (row 10) ===
+  { n:60, sym:'Ag', name:'Agentic RAG',        cat:'advanced',
+    desc:'Combines RAG with autonomous agents that decide when and what to retrieve.',
+    tags:['Agents','Autonomous','Tool use'] },
+  { n:61, sym:'Gr', name:'GraphRAG',           cat:'advanced',
+    desc:'Builds knowledge graphs from documents and uses graph traversal for retrieval.',
+    tags:['Knowledge graph','Entities','Relations'] },
+  { n:62, sym:'Cg', name:'CRAG',               cat:'advanced',
+    desc:'Corrective RAG that evaluates retrieval quality and triggers web search if needed.',
+    tags:['Corrective','Fallback','Web search'] },
+  { n:63, sym:'Sr', name:'Self-RAG',           cat:'advanced',
+    desc:'Model learns to retrieve, generate, and self-reflect on its own outputs.',
+    tags:['Self-reflective','Adaptive','Research'] },
+  { n:64, sym:'Rp', name:'RAPTOR',             cat:'advanced',
+    desc:'Recursive Abstractive Processing for Tree-Organized Retrieval over document hierarchies.',
+    tags:['Hierarchical','Summarization','Tree'] },
+  { n:65, sym:'Hd', name:'HyDE',               cat:'advanced',
+    desc:'Hypothetical Document Embeddings — generates a hypothetical answer to embed for retrieval.',
+    tags:['Hypothetical','Query transform','Zero-shot'] },
+
+  // === Prompt Engineering (row 11) ===
+  { n:66, sym:'Fs', name:'Few-Shot',           cat:'prompt',
+    desc:'Includes example Q&A pairs in the prompt to guide the model response format.',
+    tags:['Examples','In-context','Format'] },
+  { n:67, sym:'Co', name:'Chain-of-Thought',   cat:'prompt',
+    desc:'Instructs the model to reason step-by-step before answering from context.',
+    tags:['Reasoning','Step-by-step','CoT'] },
+  { n:68, sym:'Sp', name:'System Prompt',      cat:'prompt',
+    desc:'Sets the persona, rules, and behavior for how the LLM uses retrieved context.',
+    tags:['Persona','Rules','Behavior'] },
+  { n:69, sym:'Cw', name:'Context Window',     cat:'prompt',
+    desc:'Strategies for fitting retrieved chunks within the model\'s token limit.',
+    tags:['Token budget','Truncation','Ordering'] },
+  { n:70, sym:'It', name:'Instruction',        cat:'prompt',
+    desc:'Clear task instructions telling the model how to use the provided context.',
+    tags:['Task description','Directives','Clarity'] },
+
+  // === Guardrails & Safety (row 12) ===
+  { n:71, sym:'Hx', name:'Hallucination Det.', cat:'guardrails',
+    desc:'Detects when the model generates information not grounded in the retrieved context.',
+    tags:['Grounding check','Factuality','Detection'] },
+  { n:72, sym:'Pf', name:'PII Filter',         cat:'guardrails',
+    desc:'Filters personally identifiable information from inputs and outputs.',
+    tags:['Privacy','Redaction','Compliance'] },
+  { n:73, sym:'Tx', name:'Toxicity Filter',    cat:'guardrails',
+    desc:'Detects and blocks toxic, harmful, or inappropriate content in generations.',
+    tags:['Content safety','Moderation','Filtering'] },
+  { n:74, sym:'Fc', name:'Fact Check',         cat:'guardrails',
+    desc:'Cross-references generated claims against retrieved sources for verification.',
+    tags:['Verification','Citations','Accuracy'] },
+  { n:75, sym:'Ng', name:'NeMo Guard',         cat:'guardrails',
+    desc:'NVIDIA NeMo Guardrails framework for controllable and safe LLM applications.',
+    tags:['NVIDIA','Framework','Programmable'] },
+];
+
+// ── Build Filters ──
+const filtersEl = document.getElementById('filters');
+const resetBtn = document.createElement('button');
+resetBtn.className = 'reset-btn';
+resetBtn.textContent = 'Show All';
+resetBtn.addEventListener('click', () => {
+  activeFilters.clear();
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  applyFilters();
+});
+filtersEl.appendChild(resetBtn);
+
+const activeFilters = new Set();
+CATEGORIES.forEach(cat => {
+  const btn = document.createElement('button');
+  btn.className = 'filter-btn';
+  btn.style.color = cat.color;
+  btn.innerHTML = `<span class="dot" style="background:${cat.color}"></span><span class="label">${cat.name}</span>`;
+  btn.addEventListener('click', () => {
+    if (activeFilters.has(cat.id)) { activeFilters.delete(cat.id); btn.classList.remove('active'); }
+    else { activeFilters.add(cat.id); btn.classList.add('active'); }
+    applyFilters();
+  });
+  filtersEl.appendChild(btn);
+});
+
+function applyFilters() {
+  const cards = document.querySelectorAll('.element');
+  if (activeFilters.size === 0) {
+    cards.forEach(c => c.classList.remove('dimmed'));
+  } else {
+    cards.forEach(c => {
+      c.classList.toggle('dimmed', !activeFilters.has(c.dataset.cat));
+    });
+  }
+}
+
+// ── Build Grid ──
+const gridEl = document.getElementById('grid');
+
+// Group elements by category
+const grouped = {};
+CATEGORIES.forEach(c => grouped[c.id] = []);
+ELEMENTS.forEach(el => grouped[el.cat].push(el));
+
+// Paired rows: [leftCatId, rightCatId] — creates the periodic table shape
+const rowPairs = [
+  ['ingestion',    'embedding'],
+  ['chunking',     'vectorstore'],
+  ['retrieval',    'reranking'],
+  ['llm',          'orchestration'],
+  ['evaluation',   'advanced'],
+  ['prompt',       'guardrails'],
+];
+
+rowPairs.forEach(([leftId, rightId]) => {
+  const leftCat  = CATEGORIES.find(c => c.id === leftId);
+  const rightCat = CATEGORIES.find(c => c.id === rightId);
+  const leftEls  = grouped[leftId];
+  const rightEls = grouped[rightId];
+
+  // Row header with both category names
+  const header = document.createElement('div');
+  header.className = 'row-header';
+  header.innerHTML = `
+    <span class="cat-label"><span class="dot" style="background:${leftCat.color}"></span>${leftCat.name}</span>
+    <span class="cat-label"><span class="dot" style="background:${rightCat.color}"></span>${rightCat.name}</span>`;
+  gridEl.appendChild(header);
+
+  // Elements row
+  const row = document.createElement('div');
+  row.className = 'table-row';
+
+  const leftGroup = document.createElement('div');
+  leftGroup.className = 'row-group';
+  leftEls.forEach(el => leftGroup.appendChild(createCard(el, leftCat)));
+
+  const gap = document.createElement('div');
+  gap.className = 'row-gap';
+
+  const rightGroup = document.createElement('div');
+  rightGroup.className = 'row-group';
+  rightEls.forEach(el => rightGroup.appendChild(createCard(el, rightCat)));
+
+  row.appendChild(leftGroup);
+  row.appendChild(gap);
+  row.appendChild(rightGroup);
+  gridEl.appendChild(row);
+});
+
+function createCard(el, cat) {
+  const div = document.createElement('div');
+  div.className = 'element';
+  div.dataset.cat = el.cat;
+  div.style.borderTopColor = cat.color;
+  div.innerHTML = `
+    <div class="cat-bar" style="background:${cat.color}"></div>
+    <span class="num">${el.n}</span>
+    <span class="symbol" style="color:${cat.color}">${el.sym}</span>
+    <span class="name">${el.name}</span>`;
+  div.addEventListener('click', () => openModal(el, cat));
+  return div;
+}
+
+// ── Modal ──
+const overlay = document.getElementById('modalOverlay');
+const modalHeader = document.getElementById('modalHeader');
+const modalBody = document.getElementById('modalBody');
+
+function openModal(el, cat) {
+  modalHeader.innerHTML = `
+    <div class="cat-badge" style="background:${cat.color}22;color:${cat.color}">
+      <span class="dot" style="background:${cat.color}"></span>${cat.name}
+    </div>
+    <div class="number">#${el.n}</div>
+    <div class="symbol-large" style="color:${cat.color}">${el.sym}</div>
+    <div class="name-large">${el.name}</div>`;
+  modalBody.innerHTML = `
+    <p class="desc">${el.desc}</p>
+    <div class="section-title">Related Tools & Concepts</div>
+    <div class="tags">${el.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`;
+  overlay.classList.add('show');
+}
+
+document.getElementById('modalClose').addEventListener('click', () => overlay.classList.remove('show'));
+overlay.addEventListener('click', e => { if(e.target === overlay) overlay.classList.remove('show'); });
+document.addEventListener('keydown', e => { if(e.key==='Escape') overlay.classList.remove('show'); });
+</script>
+</body>
+</html>
